@@ -9,7 +9,7 @@ metadata:
     app: dev-alm-workshop-2026-app
 spec:
   ## TODO: Update replica amount
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       # Indicates to which pods the Deployment controller should bind
@@ -24,7 +24,10 @@ spec:
       containers:
         - name: workshop
           # TODO: Update image to your image
-          image: <<TODO>>
+          image: quay.io/wout_slaets/alm-workshop:1.1.0
+          env:
+            - name: DEFAULT_SWEATERSCORE
+              value: "7"
           imagePullPolicy: Always
           ports:
             - containerPort: 3000
