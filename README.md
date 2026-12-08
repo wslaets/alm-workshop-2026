@@ -174,7 +174,19 @@ We'll use **Infrastructure as Code (IaC)** to automate OpenShift deployments.
    * Provide the correct secrets to login to the OpenShift cluster from your repository.
      * The server URL is in the login command. Your namespace is shown as **Project** in the console, for example `<your-username>-dev`.
    * Make sure that this pipeline only runs from the dev branch.
-   * The token that we used before is only valid for 24 hours, so we usually don't use this for automation but it's OK for this task.
+   * Don't use your personal login token in the pipeline. The `oc-login` action runs `oc logout` at the end of every job, which revokes a personal token, so your next run fails with "The token provided is invalid or expired". Create a service account for the pipeline instead:
+     ```sh
+     oc project <your-username>-dev
+     oc create serviceaccount github-deployer
+     oc policy add-role-to-user edit -z github-deployer
+     echo '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"github-deployer-token","annotations":{"kubernetes.io/service-account.name":"github-deployer"}},"type":"kubernetes.io/service-account-token"}' | oc apply -f -
+     ```
+   * Store its token as the `OPENSHIFT_TOKEN` repository secret. The token is one very long line, so copy it from the editor instead of the terminal:
+     ```sh
+     oc get secret github-deployer-token -o jsonpath='{.data.token}' | base64 -d > /tmp/token.txt && code /tmp/token.txt
+     ```
+     Select all, copy, paste it into the secret, then `rm /tmp/token.txt`. The token starts with `eyJ`.
+     * **HINT**: Why `edit` and not `admin`? Give the pipeline only the rights it needs.
 8. Make a change in the openshift.yaml (update the replicas) and let the pipeline apply the changes.
 9. Validate the changes via the UI or via the CLI.
 
@@ -255,8 +267,6 @@ Try improving your setup with:
   * Pin the actions in your workflows to a full commit SHA instead of a tag.
   * Let [Dependabot](https://docs.github.com/en/code-security/dependabot) keep your actions, Go modules and Docker base image up to date.
   * Turn on [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so a release tag like `1.0.0` can never be moved.
-* A long-lived token for your pipeline
-  * Create a service account in your namespace and use its token in the CD pipeline, instead of your personal token that expires after 24 hours.
 * Kustomize
   * Use [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/) overlays for `dev` and `tst`, instead of copying the whole `openshift.yaml` and renaming every resource.
 * Coding with an AI assistant
