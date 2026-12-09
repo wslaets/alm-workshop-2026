@@ -63,11 +63,13 @@ Create these accounts at home, so we don't lose time on sign-ups and verificatio
 
 Before starting, follow these steps:
 1. **Fork** this repository to your own GitHub account.
+    * Uncheck **Copy the main branch only**, so you also get the solution branches.
 2. Start a **GitHub CodeSpace** from the `main` branch.
 
     ![Create Codespace](docs/github-create-codespace.png)
     * This may take **2+ minutes**, so be patient.
     * You may get pop-ups asking to install extensions—accept them.
+    * Check that the OpenShift CLI is installed with `oc version --client`. If `oc` is not found, run `bash .devcontainer/install-oc.sh`.
 
 3. Review the repository structure:
     * **.devcontainer/devcontainer.json** – Configures our development environment.
@@ -96,6 +98,19 @@ Before starting, follow these steps:
 
 Now that we have a working development environment, let's move on!
 
+### Names we all use
+
+Use exactly these names, so your setup matches the solution branches and we can help you faster:
+
+| What | Name |
+|---|---|
+| Quay repository | `alm-workshop`, **Public** |
+| Quay robot account | any name, with **Write** permission on `alm-workshop` |
+| GitHub repository **secrets** | `QUAY_USERNAME`, `QUAY_PASSWORD`, `OPENSHIFT_TOKEN` |
+| Branches | `dev`, `tst` |
+| Releases | `1.0.0`, `1.1.0`, without a `v` |
+| OpenShift project | `<your-username>-dev`, created for you by the Sandbox |
+
 ---
 
 ## Tasks
@@ -119,7 +134,7 @@ We'll set up a **GitHub Actions pipeline** to automate the build process.
 3. Modify the steps to **build** and **push** the container image to [**Quay.io**](https://quay.io/).
 4. Use a [**Robot Account**](https://docs.quay.io/glossary/robot-accounts.html) to authenticate with Quay.io.
    * **HINTS**: 
-     * The image name should be as such `quay.io/<your-username>/alm-workshop` to properly push
+     * The full image name is `quay.io/<your-quay-username>/alm-workshop`. Does the push fail with an error about `docker.io`? Then check what you passed to `images`.
      * Create the repository in Quay first and make it **Public**. The free Quay plan has no private repositories, and OpenShift can't pull a private image without extra setup.
      * How will you manage your quay Robot User password in the pipeline?
      * Does the robot account have enough permissions on the repository in quay?
@@ -142,7 +157,11 @@ This means that when you create a GitHub release with a certain SemVer, the pipe
 #### **Steps**
 1. Modify the CI pipeline to trigger on **GitHub Releases**.
    * **HINT**: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release
+   * **HINT**: the image tags are decided in the **metadata** step. Look at [`type=semver`](https://github.com/docker/metadata-action#typesemver).
+   * **HINT**: setting `tags:` yourself replaces the default tags. Do you still get your branch tag?
 2. Create a **GitHub release** for version `1.0.0`.
+   * You'll also get a `latest` tag: the SemVer rule adds it for every release.
+   * Fixed your pipeline after a failed release? Re-running the release uses the old workflow file. Delete the release and its tag, then create the release again.
 
 ---
 
@@ -189,6 +208,8 @@ We'll use **Infrastructure as Code (IaC)** to automate OpenShift deployments.
 5. Login to the cluster from a CLI: click your username in the top right corner and choose **Copy login command**.
    
     ![OpenShift Login command](docs/openshift-login-command.png)
+
+    * Run the `oc login ...` command in your Codespace terminal, then select your project with `oc project <your-username>-dev`. Without it, your commands run in `default` and fail with **Forbidden**.
 
 6. You should now be able to do several commands using the OpenShift CLI:
    * `oc get pods` to see your pods that are running
@@ -252,6 +273,7 @@ We'll create a separate **TST branch** and adjust configurations accordingly.
       * Normally we would use "Namespaces" to avoid naming conflicts, but the OpenShift Sandbox does not allow us to create multiple namespaces due to security risks.
     * Ensure it deploys only released versions (not latest dev builds).
 3. Update the pipeline to trigger on the **TST branch**.
+   * **HINT**: is there still a hardcoded `dev-` name in your pipeline?
 4. Deploy version **1.0.0**, then later **update to 1.1.0**.
 
 ---
