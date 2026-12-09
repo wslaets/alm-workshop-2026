@@ -259,44 +259,206 @@ We'll create a separate **TST branch** and adjust configurations accordingly.
 ## **Congratulations! 🎉**
 You now have a fully functional **CI/CD pipeline**, supporting automated builds, releases, and deployments!
 
-The next step is to now improve upon this, so that you as a developer can focus solely on producing the code. Choose some of the extra tasks to do.
+The next step is to now improve upon this, so that you as a developer can focus solely on producing the code. Choose some of the extra tasks below.
 
-### **Extras**
-Try improving your setup with:
-* Custom Docker tags
-  * Do custom tags for your docker builds, right now it takes the branch name but try something as followed:
-    * On `main` branch, should be tagged as such `<name>:latest`.
-    * On other branches, should be tagged as such `<name>:dev-<commitHash>` with the hash being a substring of 8 characters.
-* Automatic deployment triggers
-  * The `dev` Openshift environment should always the use the `:latest` image that is created when a developer pushes code to main and the build succeeds.
-  * Create a trigger in your pipeline that automatically restarts the deployment on Openshift.
-* Lightweight container images
-  * Right now we're using the default Golang Docker image but we can speed up the build process by picking a smaller base image.
-* Automated tests in Docker
-  * Write a Go test & add tests execution to the multi-stage Dockerfile.
-* Adding a metrics endpoint
-  * Add a metrics endpoint to your application that will give you insights into the application performance.
-* Implementing Helm Charts
-  * [Helm charts](https://helm.sh/) are the most popular way of managing Kubernetes resources, because you can use advanced templating features.
-  * Helm charts will replace our current kubectl apply and deploy method.
-* Configuring Horizontal Pod Autoscaling
-  * Add a Horizontal Pod Autoscaler that automatically spins up extra pods when the CPU usage goes up.
-  * The autoscaler needs CPU `resources.requests` on your container to calculate the usage.
-  * Simulate a load with Postman or just a bash while loop with curl.
-* Health probes
-  * The application already has a `/health` endpoint. Add a liveness and readiness probe to the Deployment that use it.
-* Protecting `main`
-  * Add a ruleset so changes to `main` can only go through a pull request with a successful CI build.
-* Promoting one image instead of rebuilding per environment
-  * Instead of a branch per environment, deploy the same image to DEV and then to TST.
-  * Use [GitHub Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) with a required reviewer to approve the deployment to TST.
-* Securing your supply chain
-  * Pin the actions in your workflows to a full commit SHA instead of a tag.
-  * Let [Dependabot](https://docs.github.com/en/code-security/dependabot) keep your actions, Go modules and Docker base image up to date.
-  * Turn on [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so a release tag like `1.0.0` can never be moved.
-* Kustomize
-  * Use [Kustomize](https://kubectl.docs.kubernetes.io/references/kustomize/) overlays for `dev` and `tst`, instead of copying the whole `openshift.yaml` and renaming every resource.
-* Coding with an AI assistant
-  * Let GitHub Copilot (in agent mode) write a Go test or the SweaterScore change, and review its work before you merge it.
+## **Extra tasks**
+The extra tasks are ordered from most to least important for a complete ALM setup, but you can pick them in any order. Each task lists a rough time, and there are no solution branches for these.
+
+### **Extra 1: Tests in the pipeline** (~30 min)
+#### **Problem Statement**
+The pipeline builds and ships code without ever testing it.
+
+#### **Steps**
+1. Write a Go test for the SweaterScore validation (`workshop_test.go`, using `net/http/httptest`).
+2. Run it locally with `go test ./...`.
+3. Add a `RUN go test ./...` to the build stage of the `Dockerfile`, so a failing test fails the image build.
+4. Break the validation on purpose and watch the pipeline go red.
+
+---
+
+### **Extra 2: Protecting `main` with pull requests** (~15 min)
+#### **Problem Statement**
+Anyone can push straight to `main`, even code that doesn't build, and nobody reviews it.
+
+#### **Steps**
+1. Let the CI pipeline also run on `pull_request`.
+2. Go to **Settings > Rules > Rulesets** and create a branch ruleset for `main`.
+3. Require a pull request before merging and a passing CI run as status check.
+4. Try to push directly to `main`, then do the same change through a pull request.
+
+---
+
+### **Extra 3: Traceability from issue to deployment** (~15 min)
+#### **Problem Statement**
+Months later, nobody knows why a change was made or in which version it shipped.
+
+#### **Steps**
+1. Create a GitHub issue for a small change, for example "Add a sweater to the participant list".
+2. Create a branch from the issue (**Development > Create a branch** on the issue page).
+3. Open a pull request with `Fixes #<issue number>` in the description and merge it. The issue closes automatically.
+4. Create a release with **Generate release notes** and check that your pull request is listed.
+5. Check **Deployments** on your repository page: you can see which commit runs in which environment.
+
+---
+
+### **Extra 4: Automatic versioning** (~45 min)
+#### **Problem Statement**
+Someone has to decide the next version number and create every release by hand.
+
+#### **Steps**
+1. Write your commit messages as [Conventional Commits](https://www.conventionalcommits.org/): `fix:` gives a patch version, `feat:` a minor version.
+2. Add [release-please](https://github.com/googleapis/release-please-action) to `main`. It keeps a release pull request open with the next version and a changelog. Merging it creates the release.
+   * **HINT**: a release created with the default `GITHUB_TOKEN` does not trigger other workflows, so your CI won't build the image. Build it in the same workflow when release-please reports `release_created`.
+   * **HINT**: release-please tags as `v1.2.0`. Does your SemVer tag rule still produce `1.2.0`?
+
+---
+
+### **Extra 5: Deploy every release automatically** (~30 min)
+#### **Problem Statement**
+After every release you still edit the image tag in `openshift.yaml` by hand.
+
+#### **Steps**
+1. Trigger your CD pipeline when a release is published.
+2. Deploy exactly the image of that release to DEV, for example with `oc set image`, or with `kustomize edit set image` if you did Extra 10.
+   * **HINT**: the version is in `github.event.release.tag_name`.
+   * **HINT**: if the pipeline sets the tag, what does the tag in `openshift.yaml` still mean? Which one is the truth?
+
+---
+
+### **Extra 6: Promote one image with an approval** (~45 min)
+#### **Problem Statement**
+With a branch per environment, DEV and TST can drift apart. A better practice is to build once and promote the same image.
+
+#### **Steps**
+1. Create a GitHub Environment `tst` with yourself as **required reviewer**.
+2. Extend the CD pipeline with a second job that deploys the same image tag to TST after DEV succeeds.
+3. The TST job waits for your approval before it runs.
+   * **HINT**: pass the image tag from one job to the next with job `outputs`.
+
+---
+
+### **Extra 7: Rollback** (~15 min)
+#### **Problem Statement**
+A bad release reached TST. How fast can you go back?
+
+#### **Steps**
+1. Deploy a release with a visible bug.
+2. Roll back in two ways and time both:
+   * directly on the cluster with `oc rollout undo`.
+   * through your pipeline, by deploying the previous version again.
+3. Which way keeps Git as the source of truth? What happens at the next deploy after an `oc rollout undo`?
+
+---
+
+### **Extra 8: Health probes** (~15 min)
+#### **Problem Statement**
+OpenShift only knows that your container process runs, not whether the application inside actually answers.
+
+#### **Steps**
+1. The application already has a `/health` endpoint (see `main.go`).
+2. Add a `livenessProbe` and a `readinessProbe` to the container in `openshift.yaml` that call it.
+3. Push and check the probes in the console (**Workloads > Pods > your pod > Events**).
+   * **HINT**: what happens if you point the probe at a path that doesn't exist?
+
+---
+
+### **Extra 9: Code quality and security scanning** (~20 min)
+#### **Problem Statement**
+Tests check behaviour, but not code smells or known vulnerabilities.
+
+#### **Steps**
+1. Add [golangci-lint](https://github.com/golangci/golangci-lint-action) to your CI pipeline.
+2. Turn on CodeQL in your repository settings: **Code scanning > Default setup**.
+3. Check the **Security** scan of your image tags in Quay. Which vulnerabilities come from the base image?
+
+---
+
+### **Extra 10: Kustomize** (~30 min)
+#### **Problem Statement**
+For TST you copied the whole `openshift.yaml` and renamed every resource. Every change now has to be made twice.
+
+#### **Steps**
+1. Move the manifest into a `base` folder, with overlays for `dev` and `tst` that only set what differs: name prefix, image tag and replicas.
+2. Deploy with `oc apply -k` instead of `oc apply -f`.
+   * See the [Kustomize docs](https://kubectl.docs.kubernetes.io/references/kustomize/).
+
+---
+
+### **Extra 11: Securing your supply chain** (~20 min)
+#### **Problem Statement**
+Your pipeline trusts every action tag and base image it uses. If one of them gets compromised or moved, so does your build.
+
+#### **Steps**
+1. Pin the actions in your workflows to a full commit SHA instead of a tag.
+2. Add a `.github/dependabot.yml` that keeps your actions, Go modules and Docker base image up to date with [Dependabot](https://docs.github.com/en/code-security/dependabot).
+3. Turn on [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), so a release tag like `1.0.0` can never be moved.
+
+---
+
+### **Extra 12: A smaller container image** (~20 min)
+#### **Problem Statement**
+The run stage of the `Dockerfile` uses the full Go image, so the final image is much bigger than the one binary it runs. A smaller image also has fewer vulnerabilities (see Extra 9).
+
+#### **Steps**
+1. Note the current image size in Quay.
+2. Swap the run stage for a minimal base image, for example `gcr.io/distroless/static` or `scratch`.
+   * **HINT**: a minimal image has no C libraries. Build with `CGO_ENABLED=0`.
+3. Compare the size and the vulnerability count, and check that the app still starts on OpenShift.
+
+---
+
+### **Extra 13: Custom image tags** (~20 min)
+#### **Problem Statement**
+Builds on a branch overwrite one tag per branch name, so you can't tell which commit an image came from.
+
+#### **Steps**
+1. Change the `tags:` of the metadata action so that:
+   * builds on other branches than `main` are tagged `<name>:dev-<commitHash>`, with the first 8 characters of the commit hash.
+   * releases keep their SemVer tag.
+   * **HINT**: look at `type=sha` in the [metadata action docs](https://github.com/docker/metadata-action#tags-input).
+
+---
+
+### **Extra 14: Horizontal Pod Autoscaling** (~30 min)
+#### **Problem Statement**
+A fixed number of replicas is either too many when it's quiet or too few under load.
+
+#### **Steps**
+1. Add CPU `resources.requests` to your container. The autoscaler needs them to calculate the usage.
+2. Add a `HorizontalPodAutoscaler` that scales between 1 and 3 pods on CPU.
+3. Generate load with a `while true; do curl ...; done` loop and watch the pods with `oc get hpa -w`.
+
+---
+
+### **Extra 15: A metrics endpoint** (~30 min)
+#### **Problem Statement**
+You can't see how your application behaves once it runs.
+
+#### **Steps**
+1. Add a `/metrics` endpoint with the [Prometheus Go client](https://github.com/prometheus/client_golang).
+2. Count the requests on `/workshop` with a counter.
+3. Check the endpoint via your route.
+
+---
+
+### **Extra 16: Helm charts** (~45 min)
+#### **Problem Statement**
+Same problem as Extra 10, solved with the most popular packaging tool for Kubernetes.
+
+#### **Steps**
+1. Turn `openshift.yaml` into a [Helm chart](https://helm.sh/) with a `values-dev.yaml` and a `values-tst.yaml`.
+2. Replace `oc apply` in the pipeline with `helm upgrade --install`.
+
+---
+
+### **Extra 17: Coding with an AI assistant** (~20 min)
+#### **Problem Statement**
+AI assistants can write code fast, but you stay responsible for what you merge.
+
+#### **Steps**
+1. Ask GitHub Copilot (in agent mode) to write the test from Extra 1, or a new field like SweaterScore.
+2. Review its work critically in a pull request before you merge it. Does it test what you think it tests?
+
+---
 
 Happy coding! 🚀
