@@ -20,6 +20,33 @@ To make things more interesting, we’ll be using technologies that you may not 
 
 The workshop is divided into several tasks, each serving as a checkpoint. If you get stuck or run out of time, you can always check out the corresponding solution branch to catch up.
 
+### What we're building
+
+A typical ALM setup: every change is built automatically, releases get a version number, and each environment has its own branch and its own deployment.
+
+```mermaid
+gitGraph
+    commit id: "initial"
+    commit id: "build pipeline" tag: "1.0.0"
+    branch dev
+    commit id: "feature"
+    commit id: "fix" tag: "1.1.0"
+    branch tst
+    commit id: "promote 1.1.0"
+```
+
+```mermaid
+flowchart LR
+    dev(["Developer"]) -->|push| repo["Git repository<br/>one branch per environment"]
+    repo -->|every push, every release| ci["CI<br/>build and push image"]
+    ci --> reg[("Container registry<br/>versioned images")]
+    repo -->|push to an environment branch| cd["CD<br/>apply infrastructure as code"]
+    cd --> DEV["DEV environment"]
+    cd --> TST["TST environment"]
+    reg -. image pull .-> DEV
+    reg -. image pull .-> TST
+```
+
 ---
 
 ## Before the workshop
